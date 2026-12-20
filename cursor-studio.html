@@ -1,0 +1,207 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="A browser-based editor for drawing, animating, and exporting Windows cursor files.">
+<title>Cursor Studio</title>
+<style>
+:root{color-scheme:dark;--bg:#10131a;--panel:#191e28;--line:#2b3341;--text:#edf1f7;--muted:#9ba7ba;--accent:#77a9ff}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.45 system-ui,Segoe UI,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;padding:18px 24px;border-bottom:1px solid var(--line);background:#151923}
+.header-actions{justify-content:right}
+h1{font-size:19px;margin:0}header p{margin:3px 0 0;color:var(--muted);font-size:12px}
+main{max-width:1180px;margin:auto;padding:20px;display:grid;grid-template-columns:270px minmax(320px,1fr) 270px;gap:16px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:16px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.08em;color:var(--muted);margin:0 0 12px}
+.group{margin-bottom:20px}.row{display:flex;gap:8px;align-items:center}.row>*{min-width:0;flex:1}
+button,select,input[type=color],input[type=number]{background:#222a37;color:var(--text);border:1px solid #394457;border-radius:7px;padding:8px 10px;font:inherit}
+button{cursor:pointer}button:hover{border-color:var(--accent)}button.primary{background:#356bc4;border-color:#4c85e7}button:disabled{opacity:.45;cursor:not-allowed}
+input[type=range]{width:100%;accent-color:var(--accent)}input[type=color]{height:38px;padding:3px}
+label{display:block;color:var(--muted);font-size:12px;margin:9px 0 5px}
+.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px}.tools button{padding:7px 3px;font-size:12px}.tools button.active{border-color:var(--accent);box-shadow:0 0 0 1px var(--accent) inset}
+.toolbar{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:10px}.toolbar button{min-width:36px;padding:7px;font-size:12px}
+.layer-list{display:grid;gap:5px;margin:9px 0}.layer-row{display:flex;align-items:center;gap:6px;padding:5px;background:#222a37;border:1px solid transparent;border-radius:6px}.layer-row.active{border-color:var(--accent)}.layer-row button{padding:4px 6px}.layer-row span{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px}.layer-name-input{flex:1;min-width:0;width:0;background:#171c26;color:var(--text);border:1px solid var(--accent);border-radius:4px;padding:3px 5px;font:inherit;font-size:12px}
+.presets{display:grid;grid-template-columns:repeat(3,1fr);gap:5px}.presets button{font-size:11px;padding:6px 3px}.layer-list{max-height:150px;overflow:auto}
+.color-pair{display:flex;align-items:center;gap:6px}.color-pair input{min-width:0;flex:1}.subtle{font-size:11px;color:var(--muted)}
+.tools-help{font-size:11px;color:var(--muted);min-height:30px;margin-top:8px}
+.stage{display:flex;min-height:450px;align-items:center;justify-content:center;position:relative;background-color:#202633;background-image:linear-gradient(45deg,#29303c 25%,transparent 25%),linear-gradient(-45deg,#29303c 25%,transparent 25%),linear-gradient(45deg,transparent 75%,#29303c 75%),linear-gradient(-45deg,transparent 75%,#29303c 75%);background-size:24px 24px;background-position:0 0,0 12px,12px -12px,-12px 0;border-radius:9px;overflow:hidden}
+canvas{width:min(100%,520px);height:auto;max-height:70vh;aspect-ratio:1;image-rendering:pixelated;touch-action:none;cursor:crosshair;box-shadow:0 5px 25px #0008}
+.hint{font-size:12px;color:var(--muted);margin-top:11px}.actions{display:grid;}
+.frames{display:flex;gap:7px;overflow:auto;padding:4px 1px;margin:10px 0}.frame{min-width:48px;height:48px;padding:3px;font-size:12px}.frame.active{border-color:var(--accent);color:#fff}
+.file{display:none}.status{font-size:12px;color:var(--muted);min-height:18px;margin-top:8px}.hotspot{font-size:12px;color:var(--muted)}
+@media(max-width:900px){main{grid-template-columns:1fr 1fr}.editor{grid-column:1/-1;grid-row:auto}.panel{padding:13px}}
+@media(max-width:600px){main{display:flex;flex-direction:column;padding:12px}.editor{order:-1}.stage{min-height:300px}header{padding:14px}}
+</style>
+</head>
+<body>
+<header>
+  <div>
+    <h1>Cursor Studio</h1><p>Draw, animate, and export Windows cursor files in your browser.</p>
+  </div>
+  <div class="header-actions">
+    <div class="toolbar header-actions">
+      <button id="openBtn" class="primary">Open file</button>
+      <button id="exportCur" class="actions">Export CUR</button>
+      <button id="exportAni" class="actions" style="grid-column:1/-1">Export animated ANI</button>
+    </div>
+    <p class="hint">CUR saves a static Windows cursor. ANI includes every frame and its timing.</p>
+  </div>
+</header>
+<main>
+<aside class="panel">
+  <div class="group"><h2>Import</h2><button id="importBtn" style="width:100%">Open CUR / ANI</button><input id="fileInput" class="file" type="file" accept=".cur,.ani"></div>
+  <div class="group"><h2>Drawing tools</h2><div class="tools">
+    <button data-tool="pen" class="active" title="Freehand brush">✎ Brush</button><button data-tool="eraser" title="Erase strokes">◩ Eraser</button><button data-tool="line">╱ Line</button>
+    <button data-tool="rect">□ Rect</button><button data-tool="filledRect">▰ Fill rect</button><button data-tool="ellipse">◯ Ellipse</button>
+    <button data-tool="filledEllipse">● Fill ellipse</button><button data-tool="polygon" title="Click points; double-click to finish">⬠ Polygon</button><button data-tool="text">Text</button>
+    <button data-tool="fill" title="Flood fill the clicked area">▨ Bucket</button><button data-tool="gradient">◩ Gradient</button><button data-tool="picker">⌁ Picker</button>
+    <button data-tool="select">▧ Select</button><button data-tool="move">✥ Move</button><button data-tool="zoom">⌕ Zoom</button>
+    <button data-tool="pan">✋ Pan</button>
+  </div>
+  <div class="tools-help" id="toolHelp">Freehand brush. Drag to draw on the active layer.</div>
+  <label>Brush presets</label><div class="presets"><button data-preset="pencil">Pencil</button><button data-preset="marker">Marker</button><button data-preset="soft">Soft brush</button><button data-preset="ink">Ink pen</button><button data-preset="chalk">Chalk</button><button data-preset="eraser">Eraser</button></div>
+  <label for="color">Foreground / background</label><div class="color-pair"><input id="color" type="color" value="#172033"><input id="bgColor" type="color" value="#ffffff" title="Background color"><button id="swapColors" title="Swap colors">⇄</button></div>
+  <label for="size">Brush size <span id="sizeValue">5</span> px</label><input id="size" type="range" min="1" max="64" value="5">
+  <label for="opacity">Opacity <span id="opacityValue">100</span>%</label><input id="opacity" type="range" min="1" max="100" value="100">
+  <label for="fillStyle">Shape style</label><select id="fillStyle"><option value="stroke">Outline</option><option value="fill">Filled</option><option value="both">Fill + outline</option></select>
+  <label for="smoothing">Brush smoothing</label><select id="smoothing"><option value="off">Off</option><option value="basic" selected>Basic</option><option value="stabilizer">Stabilizer</option></select>
+</aside>
+<section class="panel editor">
+  <h2>Canvas</h2><div class="stage"><canvas id="canvas" width="128" height="128"></canvas></div>
+  <div class="group">
+    <h2>About formats</h2>
+    <p class="hint">Everything runs locally in this page. CUR and ANI are encoded as PNG-backed Windows cursor files.</p>
+  </div>
+  <div class="hint">Transparent checkerboard. Draw with the selected tool; use the hotspot checkbox to position the click point.</div>
+  <div class="status" id="status" role="status">Ready. Open a file or start drawing.</div>
+</section>
+<aside class="panel">
+  <h2>Tools</h2><div class="group">
+    <label for="textValue">Text content</label><input id="textValue" type="text" value="Text" style="width:100%">
+    <div class="row" style="margin-top:10px"><button id="undoBtn" disabled>↶ Undo</button><button id="redoBtn" disabled>↷ Redo</button></div>
+    <div class="row" style="margin-top:7px"><button id="clearBtn">Clear frame</button><button id="clearLayerBtn">Clear layer</button></div>
+    <label for="dimension">Canvas / export size</label><select id="dimension"><option>32</option><option>48</option><option>64</option><option selected>128</option><option>256</option></select>
+    <label class="row hotspot"><input id="hotspotMode" type="checkbox" style="flex:0"> Click canvas to set cursor hotspot</label>
+    <div class="hotspot" id="hotspotLabel">Hotspot: 0, 0</div></div>
+    <div class="group"><h2>Layers</h2><div class="row"><button id="addLayer">＋ Add layer</button><button id="deleteLayer">Delete</button></div><div class="layer-list" id="layers"></div><label for="layerOpacity">Layer opacity <span id="layerOpacityValue">100</span>%</label><input id="layerOpacity" type="range" min="0" max="100" value="100"></div>
+    <div class="group"><h2>Frames</h2><div class="row"><button id="addFrame">Add frame</button><button id="deleteFrame">Delete</button></div><div class="frames" id="frames"></div><label for="duration">Frame duration <span id="durationValue">100</span> ms</label><input id="duration" type="range" min="20" max="1000" step="10" value="100"><button id="playBtn" style="width:100%;margin-top:10px">▶ Preview animation</button></div>
+  </div>
+</aside>
+</main>
+<script>
+"use strict";
+const LOGICAL=128, canvas=document.getElementById("canvas"), ctx=canvas.getContext("2d",{willReadFrequently:true});
+function makeFrame(base=null,duration=100){const layers=[{id:1,name:"Paint Layer 1",visible:true,opacity:1}];return{base,ops:[],duration,layers,activeLayerId:1,nextLayerId:2}}
+const frames=[makeFrame()], state={index:0,tool:"pen",color:"#172033",brush:5,opacity:1,preset:"pencil",fillStyle:"stroke",smoothing:"basic",hotspot:{x:0,y:0},dimension:128,drawing:null,playing:false,timer:null,selection:null,history:[],future:[],polygonPoints:[],zoom:1};
+const imageCache=new Map();
+const el=id=>document.getElementById(id);
+function message(text,error=false){const s=el("status");s.textContent=text;s.style.color=error?"#ff9b9b":""}
+function current(){return frames[state.index]}
+function activeLayerId(frame=current()){return frame.activeLayerId||frame.layers[0].id}
+function cloneFrame(frame){const layers=frame.layers.map(layer=>Object.assign({},layer));return{base:frame.base,ops:JSON.parse(JSON.stringify(frame.ops)),duration:frame.duration,layers,activeLayerId:frame.activeLayerId,nextLayerId:frame.nextLayerId}}
+function loadImage(src){if(imageCache.has(src))return imageCache.get(src);const promise=new Promise((resolve,reject)=>{const img=new Image();img.onload=()=>resolve(img);img.onerror=()=>reject(new Error("Could not decode image"));img.src=src});imageCache.set(src,promise);return promise}
+function paintOp(c,op,scale=1){if(op.type==="raster")return;c.save();c.scale(scale,scale);c.globalAlpha=op.opacity===undefined?1:op.opacity;c.globalCompositeOperation=op.erase?"destination-out":"source-over";c.strokeStyle=op.color;c.fillStyle=op.color;c.lineWidth=op.width;c.lineCap="round";c.lineJoin="round";if(op.soft){c.shadowColor=op.color;c.shadowBlur=op.width*.8}if(op.preset==="chalk")c.setLineDash([1.5,1.3])
+ const fill=op.style==="fill"||op.style==="both",stroke=op.style!=="fill";
+ if(op.type==="pen"){c.beginPath();const pts=op.points;c.moveTo(pts[0].x,pts[0].y);if(op.smoothing&&pts.length>2){for(let i=1;i<pts.length-1;i++){const mid={x:(pts[i].x+pts[i+1].x)/2,y:(pts[i].y+pts[i+1].y)/2};c.quadraticCurveTo(pts[i].x,pts[i].y,mid.x,mid.y)}c.lineTo(pts[pts.length-1].x,pts[pts.length-1].y)}else{pts.slice(1).forEach(p=>c.lineTo(p.x,p.y));if(pts.length===1)c.lineTo(pts[0].x+.01,pts[0].y+.01)}c.stroke()}
+ else if(op.type==="line"){c.beginPath();c.moveTo(op.x1,op.y1);c.lineTo(op.x2,op.y2);c.stroke()}
+ else if(op.type==="rect"||op.type==="filledRect"){if(fill)c.fillRect(Math.min(op.x1,op.x2),Math.min(op.y1,op.y2),Math.abs(op.x2-op.x1),Math.abs(op.y2-op.y1));if(stroke)c.strokeRect(op.x1,op.y1,op.x2-op.x1,op.y2-op.y1)}
+ else if(op.type==="ellipse"||op.type==="filledEllipse"){c.beginPath();c.ellipse((op.x1+op.x2)/2,(op.y1+op.y2)/2,Math.abs(op.x2-op.x1)/2,Math.abs(op.y2-op.y1)/2,0,0,Math.PI*2);if(fill)c.fill();if(stroke)c.stroke()}
+ else if(op.type==="polygon"){c.beginPath();op.points.forEach((p,i)=>i?c.lineTo(p.x,p.y):c.moveTo(p.x,p.y));c.closePath();if(fill)c.fill();if(stroke)c.stroke()}
+ else if(op.type==="text"){c.font=op.font;c.textBaseline="top";c.fillText(op.text,op.x,op.y)}
+ else if(op.type==="gradient"){const g=c.createLinearGradient(op.x1,op.y1,op.x2,op.y2);g.addColorStop(0,op.color);g.addColorStop(1,op.endColor);c.fillStyle=g;c.fillRect(Math.min(op.x1,op.x2),Math.min(op.y1,op.y2),Math.abs(op.x2-op.x1),Math.abs(op.y2-op.y1))}
+ c.restore()}
+async function drawOperation(c,op,scale){if(op.type==="raster"){const img=await loadImage(op.data);c.save();c.globalAlpha=op.opacity===undefined?1:op.opacity;c.drawImage(img,0,0,c.canvas.width,c.canvas.height);c.restore()}else paintOp(c,op,scale)}
+async function drawFrame(target,frame,size=LOGICAL){target.width=size;target.height=size;const c=target.getContext("2d");c.clearRect(0,0,size,size);
+ if(frame.base){const img=await loadImage(frame.base);c.drawImage(img,0,0,size,size)}
+ for(const layer of frame.layers){if(!layer.visible)continue;const layerCanvas=document.createElement("canvas");layerCanvas.width=size;layerCanvas.height=size;const lc=layerCanvas.getContext("2d");for(const op of frame.ops){if((op.layerId||1)===layer.id)await drawOperation(lc,op,size/LOGICAL)}c.globalAlpha=layer.opacity;c.drawImage(layerCanvas,0,0);c.globalAlpha=1}
+ return target}
+function render(){drawFrame(canvas,current()).then(()=>{if(state.selection){ctx.save();ctx.setLineDash([3,2]);ctx.strokeStyle="#fff";ctx.lineWidth=1;ctx.strokeRect(state.selection.x1,state.selection.y1,state.selection.x2-state.selection.x1,state.selection.y2-state.selection.y1);ctx.restore()}}).catch(e=>message(e.message,true));renderFrames();renderLayers();el("duration").value=current().duration;el("durationValue").textContent=current().duration;updateHistoryButtons()}
+function renderFrames(){const box=el("frames");box.replaceChildren();frames.forEach((f,i)=>{const b=document.createElement("button");b.className="frame"+(i===state.index?" active":"");b.textContent=String(i+1);b.title="Frame "+(i+1);b.onclick=()=>{state.index=i;state.history=[];state.future=[];render()};box.appendChild(b)});el("deleteFrame").disabled=frames.length<2}
+function renderLayers(){const frame=current(),box=el("layers");box.replaceChildren();[...frame.layers].reverse().forEach(layer=>{const index=frame.layers.indexOf(layer),row=document.createElement("div");row.className="layer-row"+(layer.id===activeLayerId(frame)?" active":"");const vis=document.createElement("button");vis.textContent=layer.visible?"◉":"○";vis.title="Toggle visibility";vis.setAttribute("aria-label","Toggle visibility of "+layer.name);vis.onclick=()=>{layer.visible=!layer.visible;render()};const name=document.createElement("span");name.textContent=layer.name;name.title=layer.name;name.onclick=()=>{frame.activeLayerId=layer.id;el("layerOpacity").value=Math.round(layer.opacity*100);el("layerOpacityValue").textContent=Math.round(layer.opacity*100);renderLayers()};const rename=document.createElement("button");rename.textContent="✎";rename.title="Rename layer";rename.setAttribute("aria-label","Rename "+layer.name);rename.onclick=()=>{frame.activeLayerId=layer.id;box.querySelectorAll(".layer-row").forEach(item=>item.classList.toggle("active",item===row));el("layerOpacity").value=Math.round(layer.opacity*100);el("layerOpacityValue").textContent=Math.round(layer.opacity*100);const input=document.createElement("input");input.type="text";input.className="layer-name-input";input.value=layer.name;input.setAttribute("aria-label","Layer name");name.replaceWith(input);input.focus();input.select();let finished=false;const finish=save=>{if(finished)return;finished=true;const value=input.value.trim();if(save&&value&&value!==layer.name){snapshot();layer.name=value}renderLayers()};input.onkeydown=e=>{if(e.key==="Enter"){e.preventDefault();finish(true)}else if(e.key==="Escape"){e.preventDefault();finish(false)}};input.onblur=()=>finish(true)};const up=document.createElement("button");up.textContent="↑";up.title="Move layer up";up.setAttribute("aria-label","Move "+layer.name+" up");up.disabled=index===frame.layers.length-1;up.onclick=()=>{snapshot();[frame.layers[index],frame.layers[index+1]]=[frame.layers[index+1],frame.layers[index]];render()};const down=document.createElement("button");down.textContent="↓";down.title="Move layer down";down.setAttribute("aria-label","Move "+layer.name+" down");down.disabled=index===0;down.onclick=()=>{snapshot();[frame.layers[index],frame.layers[index-1]]=[frame.layers[index-1],frame.layers[index]];render()};row.append(vis,name,rename,up,down);box.appendChild(row)});const active=frame.layers.find(l=>l.id===activeLayerId(frame));el("deleteLayer").disabled=frame.layers.length<2;if(active){el("layerOpacity").value=Math.round(active.opacity*100);el("layerOpacityValue").textContent=Math.round(active.opacity*100)}}
+function frameSnapshot(frame){return{frame,base:frame.base,ops:JSON.parse(JSON.stringify(frame.ops)),layers:frame.layers.map(layer=>Object.assign({},layer)),activeLayerId:frame.activeLayerId,nextLayerId:frame.nextLayerId}}
+function snapshot(){state.history.push(frameSnapshot(current()));if(state.history.length>50)state.history.shift();state.future=[];updateHistoryButtons()}
+function restoreSnapshot(entry){entry.frame.base=entry.base;entry.frame.ops=entry.ops;entry.frame.layers=entry.layers;entry.frame.activeLayerId=entry.activeLayerId;entry.frame.nextLayerId=entry.nextLayerId;render()}
+function updateHistoryButtons(){el("undoBtn").disabled=!state.history.length;el("redoBtn").disabled=!state.future.length}
+function point(e){const r=canvas.getBoundingClientRect();return{x:Math.max(0,Math.min(LOGICAL,(e.clientX-r.left)*LOGICAL/r.width)),y:Math.max(0,Math.min(LOGICAL,(e.clientY-r.top)*LOGICAL/r.height))}}
+const toolHelp={pen:"Brush: drag to draw. Presets change the stroke feel.",eraser:"Eraser: drag to remove pixels from the active layer.",line:"Line: drag between the start and end points.",rect:"Rectangle: drag to create an outlined rectangle.",filledRect:"Filled rectangle: drag to create a filled rectangle.",ellipse:"Ellipse: drag to create an outlined ellipse.",filledEllipse:"Filled ellipse: drag to create a filled ellipse.",polygon:"Polygon: click to add corners; double-click to close.",text:"Text: set text in the field, then click to place it.",fill:"Bucket: click to fill a connected color region.",gradient:"Gradient: drag across the area to blend foreground and background colors.",picker:"Picker: click a visible pixel to sample its color.",select:"Select: drag a rectangular selection.",move:"Move: drag to move the active layer's drawings.",zoom:"Zoom: click to zoom in; right-click to zoom out.",pan:"Pan: drag to move the view."};
+document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>{state.tool=b.dataset.tool;state.polygonPoints=[];document.querySelectorAll("[data-tool]").forEach(x=>x.classList.toggle("active",x===b));el("toolHelp").textContent=toolHelp[state.tool];el("hotspotMode").checked=false;canvas.style.cursor=state.tool==="move"?"move":state.tool==="text"?"text":state.tool==="zoom"?"zoom":"crosshair"});
+document.querySelectorAll("[data-preset]").forEach(b=>b.onclick=()=>{state.preset=b.dataset.preset;if(state.preset==="marker"){state.brush=12;state.opacity=.6;state.tool="pen"}else if(state.preset==="soft"){state.brush=20;state.opacity=.25;state.tool="pen"}else if(state.preset==="ink"){state.brush=3;state.opacity=1;state.tool="pen"}else if(state.preset==="chalk"){state.brush=8;state.opacity=.65;state.tool="pen"}else if(state.preset==="eraser"){state.tool="eraser";state.opacity=1}else{state.brush=5;state.opacity=1;state.tool="pen"}document.querySelectorAll("[data-tool]").forEach(x=>x.classList.toggle("active",x.dataset.tool===state.tool));el("toolHelp").textContent=toolHelp[state.tool];el("size").value=state.brush;el("sizeValue").textContent=state.brush;el("opacity").value=Math.round(state.opacity*100);el("opacityValue").textContent=Math.round(state.opacity*100);message(b.textContent+" preset selected.")});
+el("color").oninput=e=>state.color=e.target.value;
+el("size").oninput=e=>{state.brush=Number(e.target.value);el("sizeValue").textContent=e.target.value};
+el("opacity").oninput=e=>{state.opacity=Number(e.target.value)/100;el("opacityValue").textContent=e.target.value};
+el("fillStyle").onchange=e=>state.fillStyle=e.target.value;
+el("smoothing").onchange=e=>state.smoothing=e.target.value;
+el("swapColors").onclick=()=>{const c=el("color").value;el("color").value=el("bgColor").value;el("bgColor").value=c;state.color=el("color").value};
+el("dimension").onchange=e=>{state.dimension=Number(e.target.value);updateHotspot()};
+el("duration").oninput=e=>{current().duration=Number(e.target.value);el("durationValue").textContent=e.target.value};
+el("hotspotMode").onchange=e=>{if(e.target.checked)message("Click the canvas to set the hotspot.")};
+el("addLayer").onclick=()=>{const frame=current();snapshot();const id=frame.nextLayerId++,layer={id,name:"Paint Layer "+id,visible:true,opacity:1};frame.layers.push(layer);frame.activeLayerId=layer.id;render();message("Layer added to this frame.")};
+el("deleteLayer").onclick=()=>{const frame=current();if(frame.layers.length<2)return;const removedId=activeLayerId(frame);snapshot();frame.layers=frame.layers.filter(l=>l.id!==removedId);frame.ops=frame.ops.filter(op=>(op.layerId||1)!==removedId);frame.activeLayerId=frame.layers[frame.layers.length-1].id;render()};
+el("layerOpacity").oninput=e=>{const layer=current().layers.find(l=>l.id===activeLayerId());if(layer){layer.opacity=Number(e.target.value)/100;el("layerOpacityValue").textContent=e.target.value;render()}};
+el("clearLayerBtn").onclick=()=>{snapshot();current().ops=current().ops.filter(op=>(op.layerId||1)!==activeLayerId());render();message("Active layer cleared.")};
+el("clearBtn").onclick=()=>{snapshot();current().base=null;current().ops=[];state.selection=null;render();message("Current frame cleared.")};
+el("undoBtn").onclick=()=>{if(!state.history.length)return;state.future.push(frameSnapshot(current()));restoreSnapshot(state.history.pop())};
+el("redoBtn").onclick=()=>{if(!state.future.length)return;state.history.push(frameSnapshot(current()));restoreSnapshot(state.future.pop())};
+function record(op){snapshot();current().ops.push(Object.assign({layerId:activeLayerId(),opacity:state.opacity},op));render()}
+canvas.onpointerdown=async e=>{canvas.setPointerCapture(e.pointerId);const p=point(e);if(el("hotspotMode").checked){state.hotspot={x:p.x,y:p.y};el("hotspotMode").checked=false;updateHotspot();return}
+ if(state.tool==="picker"){const pixel=ctx.getImageData(Math.min(127,Math.floor(p.x)),Math.min(127,Math.floor(p.y)),1,1).data;if(pixel[3]){const hex="#"+[pixel[0],pixel[1],pixel[2]].map(n=>n.toString(16).padStart(2,"0")).join("");state.color=el("color").value=hex}return}
+ if(state.tool==="text"){record({type:"text",x:p.x,y:p.y,text:el("textValue").value||"Text",font:Math.max(8,state.brush*2)+"px system-ui",color:state.color});return}
+ if(state.tool==="fill"){try{const flat=document.createElement("canvas");await drawFrame(flat,current());const overlay=floodFillOverlay(flat,p,state.color);if(overlay){record({type:"raster",data:overlay});message("Area filled.")}}catch(err){message("Fill failed: "+err.message,true)}return}
+ if(state.tool==="polygon"){state.polygonPoints.push(p);if(e.detail>=2&&state.polygonPoints.length>=3){const points=state.polygonPoints.slice();state.polygonPoints=[];record({type:"polygon",points,color:state.color,width:state.brush,style:state.fillStyle})}return}
+ if(state.tool==="zoom"){state.zoom=e.button===2?Math.max(.5,state.zoom-.25):Math.min(3,state.zoom+.25);canvas.style.width=Math.round(520*state.zoom)+"px";message("Zoom: "+Math.round(state.zoom*100)+"%");return}
+ if(state.tool==="move"){snapshot();state.drawing={type:"move",start:p,ops:current().ops.filter(op=>(op.layerId||1)===activeLayerId()&&op.type!=="raster"),previous:JSON.parse(JSON.stringify(current().ops.filter(op=>(op.layerId||1)===activeLayerId()&&op.type!=="raster")))};return}
+ if(state.tool==="pan"){state.drawing={type:"pan",x:e.clientX,y:e.clientY,tx:state.panX||0,ty:state.panY||0};return}
+ if(state.tool==="select")state.drawing={type:"selection",x1:p.x,y1:p.y,x2:p.x,y2:p.y};
+ else {snapshot();state.drawing={type:state.tool==="eraser"?"pen":state.tool,x1:p.x,y1:p.y,x2:p.x,y2:p.y,color:state.color,endColor:el("bgColor").value,width:state.brush,opacity:state.opacity,erase:state.tool==="eraser",soft:state.preset==="soft",preset:state.preset,smoothing:state.smoothing!=="off",style:state.tool==="filledRect"||state.tool==="filledEllipse"?"fill":state.fillStyle,points:[p]}}
+ if(state.drawing.type!=="selection"){drawFrame(canvas,current()).then(()=>paintOp(ctx,state.drawing)).catch(err=>message(err.message,true))}};
+canvas.oncontextmenu=e=>{if(state.tool==="zoom")e.preventDefault()};
+canvas.ondblclick=e=>{if(state.tool==="polygon"&&state.polygonPoints.length>=3){e.preventDefault();const points=state.polygonPoints.slice();state.polygonPoints=[];record({type:"polygon",points,color:state.color,width:state.brush,opacity:state.opacity,style:state.fillStyle})}};
+canvas.onpointermove=e=>{if(!state.drawing)return;const p=point(e),d=state.drawing;if(d.type==="pan"){state.panX=d.tx+e.clientX-d.x;state.panY=d.ty+e.clientY-d.y;canvas.style.transform="translate("+state.panX+"px, "+state.panY+"px)";return}else if(d.type==="pen"){if(state.smoothing==="stabilizer"&&d.points.length>1){const prev=d.points[d.points.length-1];d.points.push({x:(prev.x*2+p.x)/3,y:(prev.y*2+p.y)/3})}else d.points.push(p)}else if(d.type==="move"){const dx=p.x-d.start.x,dy=p.y-d.start.y;d.ops.forEach((op,i)=>moveOp(op,d.previous[i],dx,dy));render();return}else{d.x2=p.x;d.y2=p.y}if(d.type==="selection"){state.selection={x1:d.x1,y1:d.y1,x2:d.x2,y2:d.y2};render()}else drawFrame(canvas,current()).then(()=>paintOp(ctx,d)).catch(err=>message(err.message,true))};
+canvas.onpointerup=()=>{if(!state.drawing)return;const d=state.drawing;if(d.type==="selection"){state.selection={x1:Math.min(d.x1,d.x2),y1:Math.min(d.y1,d.y2),x2:Math.max(d.x1,d.x2),y2:Math.max(d.y1,d.y2)};message("Selection updated.")}else if(d.type!=="move"&&d.type!=="pan"){current().ops.push(Object.assign({layerId:activeLayerId()},d));message("Drawing added to active layer.")}state.drawing=null;render()};
+function moveOp(op,original,dx,dy){if(op.points)op.points=original.points.map(p=>({x:p.x+dx,y:p.y+dy}));if(op.x!==undefined){op.x=original.x+dx;op.y=original.y+dy}if(op.x1!==undefined){op.x1=original.x1+dx;op.y1=original.y1+dy;op.x2=original.x2+dx;op.y2=original.y2+dy}}
+function floodFillOverlay(source,p,color){const c=source.getContext("2d"),w=source.width,h=source.height,img=c.getImageData(0,0,w,h),d=img.data,x=Math.max(0,Math.min(w-1,Math.floor(p.x))),y=Math.max(0,Math.min(h-1,Math.floor(p.y))),start=(y*w+x)*4,target=[d[start],d[start+1],d[start+2],d[start+3]],rgb=[parseInt(color.slice(1,3),16),parseInt(color.slice(3,5),16),parseInt(color.slice(5,7),16)],seen=new Uint8Array(w*h),queue=new Int32Array(w*h),mask=new Uint8Array(w*h);let head=0,tail=0;queue[tail++]=y*w+x;seen[y*w+x]=1;while(head<tail){const k=queue[head++],i=k*4;if(Math.abs(d[i]-target[0])+Math.abs(d[i+1]-target[1])+Math.abs(d[i+2]-target[2])+Math.abs(d[i+3]-target[3])>24)continue;mask[k]=1;const xx=k%w,yy=(k/w)|0;for(const n of [xx?k-1:-1,xx<w-1?k+1:-1,yy?k-w:-1,yy<h-1?k+w:-1])if(n>=0&&!seen[n]){seen[n]=1;queue[tail++]=n}}const overlay=document.createElement("canvas");overlay.width=w;overlay.height=h;const oc=overlay.getContext("2d"),out=oc.createImageData(w,h);for(let k=0;k<mask.length;k++)if(mask[k]){const i=k*4;out.data[i]=rgb[0];out.data[i+1]=rgb[1];out.data[i+2]=rgb[2];out.data[i+3]=255}oc.putImageData(out,0,0);return overlay.toDataURL("image/png")}
+function updateHotspot(){el("hotspotLabel").textContent="Hotspot: "+Math.round(state.hotspot.x*state.dimension/LOGICAL)+", "+Math.round(state.hotspot.y*state.dimension/LOGICAL)}
+el("addFrame").onclick=()=>{frames.splice(state.index+1,0,cloneFrame(current()));state.index++;state.history=[];state.future=[];render()};
+el("deleteFrame").onclick=()=>{if(frames.length<2)return;frames.splice(state.index,1);state.index=Math.max(0,state.index-1);state.history=[];state.future=[];render()};
+el("playBtn").onclick=()=>{if(state.playing){stopPreview();return}state.playing=true;el("playBtn").textContent="■ Stop preview";const step=()=>{if(!state.playing)return;state.index=(state.index+1)%frames.length;render();state.timer=setTimeout(step,current().duration)};step()};
+function stopPreview(){state.playing=false;clearTimeout(state.timer);el("playBtn").textContent="▶ Preview animation"}
+function openPicker(){el("fileInput").click()}
+el("openBtn").onclick=openPicker;el("importBtn").onclick=openPicker;
+el("fileInput").onchange=async e=>{const file=e.target.files[0];if(!file)return;try{message("Loading "+file.name+"…");stopPreview();const ext=file.name.toLowerCase().split(".").pop();let items=[];
+ if(ext==="cur"){const cur=await parseCur(await file.arrayBuffer());items=[{base:cur.data,duration:100}];state.hotspot={x:Math.round(cur.hotspot.x*LOGICAL/cur.width),y:Math.round(cur.hotspot.y*LOGICAL/cur.height)}}
+ else if(ext==="ani"){const ani=await parseAni(await file.arrayBuffer());items=ani.frames.map((f,i)=>({base:f.data,duration:ani.rates[i]||100}));if(ani.hotspot)state.hotspot={x:Math.round(ani.hotspot.x*LOGICAL/ani.hotspot.width),y:Math.round(ani.hotspot.y*LOGICAL/ani.hotspot.height)}}
+ else throw new Error("Choose a CUR or ANI file.");
+ frames.splice(0,frames.length,...items.map(x=>makeFrame(x.base,x.duration)));state.index=0;state.history=[];state.future=[];updateHotspot();render();message("Loaded "+file.name+" ("+frames.length+" frame"+(frames.length===1?"":"s") + ").")
+ }catch(err){message(err.message||"Unable to read that file.",true)}finally{e.target.value=""}};
+async function decodeBlobToPng(blob){const bitmap=await createImageBitmap(blob);const tmp=document.createElement("canvas");tmp.width=bitmap.width;tmp.height=bitmap.height;tmp.getContext("2d").drawImage(bitmap,0,0);bitmap.close();return{data:tmp.toDataURL("image/png"),width:tmp.width,height:tmp.height}}
+async function parseCur(buffer){const v=new DataView(buffer);if(v.byteLength<22||v.getUint16(0,true)!==0||v.getUint16(2,true)!==2)throw new Error("Not a valid CUR file.");const count=v.getUint16(4,true);if(!count)throw new Error("This CUR file contains no images.");const entries=[];for(let i=0;i<count;i++){const p=6+i*16;if(p+16>v.byteLength)break;entries.push({w:v.getUint8(p)||256,h:v.getUint8(p+1)||256,hx:v.getUint16(p+4,true),hy:v.getUint16(p+6,true),len:v.getUint32(p+8,true),off:v.getUint32(p+12,true)})}
+ entries.sort((a,b)=>Math.abs(a.w-LOGICAL)+Math.abs(a.h-LOGICAL)-Math.abs(b.w-LOGICAL)-Math.abs(b.h-LOGICAL));const ent=entries[0];if(!ent||ent.off+ent.len>v.byteLength)throw new Error("CUR image data is truncated.");const bytes=new Uint8Array(buffer,ent.off,ent.len);let image;
+ if(bytes[0]===137&&bytes[1]===80&&bytes[2]===78&&bytes[3]===71)image=await decodeBlobToPng(new Blob([bytes],{type:"image/png"}));
+ else image={data:dibToPng(bytes,ent.w,ent.h),width:ent.w,height:ent.h};
+ return{data:image.data,width:image.width,height:image.height,hotspot:{x:Math.min(ent.hx,image.width-1),y:Math.min(ent.hy,image.height-1)}}}
+function dibToPng(bytes,w,h){const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);if(bytes.length<40)throw new Error("Unsupported or damaged CUR bitmap.");const header=v.getUint32(0,true),dibW=v.getInt32(4,true),dibH=v.getInt32(8,true),bpp=v.getUint16(14,true),compression=v.getUint32(16,true);if(header<40||dibW<1||Math.abs(dibH)<h||![24,32].includes(bpp)||compression!==0)throw new Error("This CUR uses a bitmap encoding this browser editor cannot import; PNG-backed CUR files are supported.");w=Math.min(w,dibW);h=Math.min(h,Math.floor(Math.abs(dibH)/2));const stride=Math.floor((dibW*bpp+31)/32)*4,pixelStart=header+(bpp===32?0:0),maskStart=pixelStart+stride*h,maskStride=Math.floor((dibW+31)/32)*4,rgba=new Uint8ClampedArray(w*h*4);let anyAlpha=false;
+ for(let y=0;y<h;y++){const sy=dibH>0?h-1-y:y;for(let x=0;x<w;x++){const q=pixelStart+sy*stride+x*(bpp/8),o=(y*w+x)*4;if(q+(bpp/8)>bytes.length)continue;rgba[o]=bytes[q+2];rgba[o+1]=bytes[q+1];rgba[o+2]=bytes[q];rgba[o+3]=bpp===32?bytes[q+3]:255;if(rgba[o+3])anyAlpha=true}}
+ const tmp=document.createElement("canvas");tmp.width=w;tmp.height=h;const c=tmp.getContext("2d"),im=c.createImageData(w,h);im.data.set(rgba);if(bpp===32&&!anyAlpha||bpp===24){for(let y=0;y<h;y++){const sy=dibH>0?h-1-y:y;for(let x=0;x<w;x++){const m=maskStart+sy*maskStride+(x>>3);im.data[(y*w+x)*4+3]=m<bytes.length&&((bytes[m]>>(7-(x&7)))&1)?0:255}}}c.putImageData(im,0,0);return tmp.toDataURL("image/png")}
+async function parseAni(buffer){const u=new Uint8Array(buffer),v=new DataView(buffer);if(u.length<12||read4(u,0)!=="RIFF"||read4(u,8)!=="ACON")throw new Error("Not a valid ANI file.");let p=12,framesData=[],rates=[],hotspot=null;
+ while(p+8<=u.length){const id=read4(u,p),len=v.getUint32(p+4,true),start=p+8,end=start+len;if(end>u.length)break;
+ if(id==="anih"&&len>=36){const c=v.getUint32(start+4,true);if(c>0)framesData.length=0}
+ else if(id==="rate"){for(let q=start;q+4<=end;q+=4)rates.push(Math.max(20,Math.round(v.getUint32(q,true)*1000/60)))}
+ else if(id==="LIST"&&len>=4&&read4(u,start)==="fram"){let q=start+4;while(q+8<=end){const cid=read4(u,q),clen=v.getUint32(q+4,true),cs=q+8,ce=cs+clen;if(ce>end)break;if(cid==="icon"){const cur=await parseCur(buffer.slice(cs,ce));framesData.push(cur);if(!hotspot)hotspot={x:cur.hotspot.x,y:cur.hotspot.y,width:cur.width,height:cur.height}}q=ce+(clen&1)}}
+ p=end+(len&1)}
+ if(!framesData.length)throw new Error("This ANI file contains no supported cursor frames.");return{frames:framesData,rates,hotspot}}
+function read4(u,p){return String.fromCharCode(u[p],u[p+1],u[p+2],u[p+3])}
+function save(blob,name){const a=document.createElement("a");a.href=URL.createObjectURL(blob);a.download=name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)}
+async function framePng(frame){const c=document.createElement("canvas");await drawFrame(c,frame,state.dimension);return new Promise((resolve,reject)=>c.toBlob(b=>b?resolve(b):reject(new Error("Could not encode PNG.")),"image/png"))}
+function concat(parts){const n=parts.reduce((s,p)=>s+p.length,0),out=new Uint8Array(n);let p=0;parts.forEach(x=>{out.set(x,p);p+=x.length});return out}
+async function makeCur(frame){const png=new Uint8Array(await (await framePng(frame)).arrayBuffer()),out=new Uint8Array(22+png.length),v=new DataView(out.buffer);v.setUint16(0,0,true);v.setUint16(2,2,true);v.setUint16(4,1,true);out[6]=state.dimension===256?0:state.dimension;out[7]=state.dimension===256?0:state.dimension;out[8]=0;out[9]=0;v.setUint16(10,Math.min(state.dimension-1,Math.round(state.hotspot.x*state.dimension/LOGICAL)),true);v.setUint16(12,Math.min(state.dimension-1,Math.round(state.hotspot.y*state.dimension/LOGICAL)),true);v.setUint32(14,png.length,true);v.setUint32(18,22,true);out.set(png,22);return out}
+el("exportCur").onclick=async()=>{try{message("Encoding CUR…");save(new Blob([await makeCur(current())],{type:"image/x-icon"}),"cursor.cur");message("CUR exported.")}catch(e){message(e.message,true)}};
+function ascii(s){return new TextEncoder().encode(s)}
+function chunk(id,data){const pad=data.length&1;const h=new Uint8Array(8);h.set(ascii(id));new DataView(h.buffer).setUint32(4,data.length,true);return concat([h,data,...(pad?[new Uint8Array(1)]:[])])}
+el("exportAni").onclick=async()=>{try{message("Encoding ANI frames…");const curs=[];for(const f of frames)curs.push(await makeCur(f));const anih=new Uint8Array(36),av=new DataView(anih.buffer);av.setUint32(0,36,true);av.setUint32(4,curs.length,true);av.setUint32(8,curs.length,true);av.setUint32(12,state.dimension,true);av.setUint32(16,state.dimension,true);av.setUint32(20,32,true);av.setUint32(24,1,true);av.setUint32(28,6,true);av.setUint32(32,1,true);
+ const rate=new Uint8Array(frames.length*4),rv=new DataView(rate.buffer);frames.forEach((f,i)=>rv.setUint32(i*4,Math.max(1,Math.round(f.duration*60/1000)),true));
+ const inner=curs.map(c=>chunk("icon",c)),listData=concat([ascii("fram"),...inner]),ani=concat([ascii("RIFF"),new Uint8Array(4),ascii("ACON"),chunk("anih",anih),chunk("rate",rate),chunk("LIST",listData)]);new DataView(ani.buffer).setUint32(4,ani.length-8,true);save(new Blob([ani],{type:"application/octet-stream"}),"cursor.ani");message("ANI exported with "+frames.length+" frame(s).")}catch(e){message(e.message,true)}};
+updateHotspot();render();
+</script>
+</body>
+</html>
